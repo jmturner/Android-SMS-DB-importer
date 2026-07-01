@@ -13,10 +13,12 @@ import xml.etree.ElementTree
 from copy import deepcopy
 from dateutil import tz
 from dateutil.parser import *
-import htmlentitydefs
-import sqlite3, csv, codecs
+import html.entities as htmlentitydefs
+import sqlite3, csv
 
-
+#Python's sqlite3 module deprecated its implicit datetime<->timestamp handling; register it explicitly
+sqlite3.register_adapter(datetime.datetime, lambda val: val.isoformat(" "))
+sqlite3.register_converter("timestamp", lambda val: datetime.datetime.fromisoformat(val.decode()))
 
 #the classes of GVoice objects
 
@@ -88,19 +90,19 @@ def unescape(text):
             # character reference
             try:
                 if text[:3] == "&#x":
-                    return unichr(int(text[3:-1], 16))
+                    return chr(int(text[3:-1], 16))
                 else:
-                    return unichr(int(text[2:-1]))
+                    return chr(int(text[2:-1]))
             except ValueError:
                 pass
         else:
             # named entity
             try:
-                text = unichr(htmlentitydefs.name2codepoint[text[1:-1]])
+                text = chr(htmlentitydefs.name2codepoint[text[1:-1]])
             except KeyError:
                 pass
         return text # leave as is
-    return re.sub("&#?\w+;", fixup, text)
+    return re.sub(r"&#?\w+;", fixup, text)
 
 #Parses a Gvoice-formatted date into a datetime object
 def parse_date (datestring):
@@ -111,7 +113,7 @@ def parse_date (datestring):
 #Parses the "duration" tag into the number of seconds it encodes
 def parse_time (timestring):
     #what does real pattern really mean
-    timestringmatch = re.search('(\d\d+):(\d\d):(\d\d)', timestring)
+    timestringmatch = re.search(r'(\d\d+):(\d\d):(\d\d)', timestring)
     seconds = 0
     seconds += int(timestringmatch.group(3))
     seconds += int(timestringmatch.group(2)) * 60
@@ -120,7 +122,7 @@ def parse_time (timestring):
 
 #As the HTML has an XML namespace, it would need to be specified for every XPATH node. This automates that obnoxious step
 def as_xhtml (path):
-    return re.sub('/(?=\w)', '/{http://www.w3.org/1999/xhtml}', path)
+    return re.sub(r'/(?=\w)', '/{http://www.w3.org/1999/xhtml}', path)
 ##------------------------------------
 
 
@@ -149,7 +151,7 @@ def find_Contact(node):
     if contact_obj.name != None and len(contact_obj.name) == 0: #If a blank string. Should be an isinstance
         contact_obj.name = None
     #phone number
-    contactphonenumber = re.search('\d+', contactnode.attrib['href'])
+    contactphonenumber = re.search(r'\d+', contactnode.attrib['href'])
     if contactphonenumber != None:
         contact_obj.phonenumber = contactphonenumber.group(0)
         
@@ -223,7 +225,7 @@ def process_file(tree, filename = None):
     textNodes = tree.findall(as_xhtml('.//div[@class="hChatLog hfeed"]/div[@class="message"]'))
     if len(textNodes) > 0: #is actually a text file
         #process the text files
-        obj = process_TextConversation(textNodes, re.match('(.*?)(?=_-_\d\d\d\d-\d\d-\d\dT\d\d-\d\d-\d\dZ)', filename).group(0))
+        obj = process_TextConversation(textNodes, re.match(r'(.*?)(?=_-_\d\d\d\d-\d\d-\d\dT\d\d-\d\d-\d\dZ)', filename).group(0))
     else:
         #look for call/audio
         audioNode = tree.find(as_xhtml('.//div[@class="haudio"]'))
@@ -358,10 +360,10 @@ class gvoiceconn(sqlite3.Connection):
         views += ((str.lower(name) + 's.csv', 'flat' + name) for name in ('PhoneCall', 'TextMessage', 'Voicemail', 'Recording'))
         for view in views:
             query = self.execute('SELECT * FROM %s' % view[1])
-            with open(outdir + view[0], 'wb') as csvfile:  
+            with open(outdir + view[0], 'w', newline='', encoding='utf-8') as csvfile:
                 csvwriter = csv.writer(csvfile)
                 csvwriter.writerow([i[0] for i in query.description])
-                fetch = [[unicode( r ).encode("utf-8") for r in st] for st in query.fetchall()]
+                fetch = [[str(r) for r in st] for st in query.fetchall()]
                 csvwriter.writerows(fetch)
                 
 
@@ -374,14 +376,14 @@ def getobjs(path, encoding, force):
         if fl.endswith('.html'): #no mp3 files
             errorHandle = 'strict' if not force else 'replace'
             try:
-                with codecs.open(os.path.join(path, fl), 'r', encoding, errors=errorHandle) as f: #read the file
+                with open(os.path.join(path, fl), 'r', encoding=encoding, errors=errorHandle) as f: #read the file
                     tree = xml.etree.ElementTree.fromstring(f.read().replace('<br>', "\r\n<br />").encode("utf-8")) #read properly-formatted html
             except xml.etree.ElementTree.ParseError:
-                print "\nproblem parsing " + str(fl)
+                print("\nproblem parsing " + str(fl))
                 if not force: quit()
             except ValueError:
-                print "\nproblem reading file {0} with encoding {1}".format(fl, encoding)
-                print "Try using a different encoding or use --force"
+                print("\nproblem reading file {0} with encoding {1}".format(fl, encoding))
+                print("Try using a different encoding or use --force")
                 if not force: quit()
             record = None #reset the variable
             record = process_file(tree, fl) #do the loading
@@ -401,7 +403,7 @@ class LineWriter(object):
 
     def write(self, command): #overwrite contents on current line
         currlen = len(command)
-        if currlen < self.lastlen: #if we're not going to completely overwrite the last line
+        if self.lastlen is not None and currlen < self.lastlen: #if we're not going to completely overwrite the last line
             self.wipe() #wipe it
         self.outfile.write('\r%s' % command) #go back to beginning of line and write
         self.lastlen = currlen #then save new value of lastlen
@@ -459,5 +461,5 @@ if __name__ == '__main__':
         if not os.path.exists( path ):
             os.mkdir( path )
         gvconn.exportcsv( path )
-        print 'CSVs created.'
+        print('CSVs created.')
     
