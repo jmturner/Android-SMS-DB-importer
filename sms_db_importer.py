@@ -12,7 +12,7 @@ def sms_main():
     try:
         args = parser.parse_args()#"-iphone ../sms.db mmssms.db".split())
     except IOError:
-        print "Problem opening file."
+        print("Problem opening file.")
         quit()
     
     #allow use of either the -d option or sms_debug=False
@@ -26,46 +26,46 @@ def sms_main():
         starttime = time.time() #meause execution time
         extension = os.path.splitext(file.name)[1]
         if extension == ".csv":
-            print "Importing texts from Google Voice CSV file:"
+            print("Importing texts from Google Voice CSV file:")
             new_texts = readTextsFromCSV( file )
         elif extension == ".db" or extension == ".sqlite":
             file.close()
             tableNames = getDbTableNames( file.name )
             if "handle" in tableNames:
-                print "Importing texts from iOS 6 database"
+                print("Importing texts from iOS 6 database")
                 new_texts = readTextsFromIOS6( file.name )
             elif "group_member" in tableNames:
-                print "Importing texts from iOS 4/5 database"
+                print("Importing texts from iOS 4/5 database")
                 new_texts = readTextsFromIOS5( file.name )
             elif "TextMessage" in tableNames:
-                print "Importing texts from Google Voice database"
+                print("Importing texts from Google Voice database")
                 new_texts = readTextsFromGV( file.name )
             elif "sms" in tableNames:
-                print "is Android"
+                print("is Android")
             else:
-                print "unrecognized sqlite format"
+                print("unrecognized sqlite format")
         elif extension == ".xml":
-            print "Importing texts from backup XML file"
+            print("Importing texts from backup XML file")
             new_texts = readTextsFromXML( file )
         texts += new_texts
-        print "finished in {0} seconds, {1} messages read".format( (time.time()-starttime), len(new_texts) )
+        print("finished in {0} seconds, {1} messages read".format( (time.time()-starttime), len(new_texts) ))
     
 
-    print "sorting all {0} texts by date".format( len(texts) )
+    print("sorting all {0} texts by date".format( len(texts) ))
     texts = sorted(texts, key=lambda text: text.date)
     
     if args.limit > 0:
-        print "saving only the last {0} messages".format( args.limit )
+        print("saving only the last {0} messages".format( args.limit ))
         texts = texts[ (-args.limit) : ]
     
     if os.path.splitext(args.outfile)[1] == '.db':
-        print "Saving changes into Android DB, "+str(args.outfile)
+        print("Saving changes into Android DB, "+str(args.outfile))
         exportAndroidSQL(texts, args.outfile)
     elif os.path.splitext(args.outfile)[1] == '.xml':
-        print "Saving changes into XML, "+str(args.outfile)
+        print("Saving changes into XML, "+str(args.outfile))
         exportXML(texts, args.outfile)
     else:
-        print "unrecognized output file."
+        print("unrecognized output file.")
 
 class Text:
     def __init__( self, num, date, incoming, body):
@@ -100,10 +100,10 @@ def readTextsFromIOS6(file):
         if sms_debug and i > 80:
             return
         i+=1
-        txt = Text(row[0],long((row[1] + 978307200)*1000),(row[2]==1),row[3])
+        txt = Text(row[0],int((row[1] + 978307200)*1000),(row[2]==1),row[3])
         texts.append(txt)
         if sms_debug:
-            print txt
+            print(txt)
     return texts
     
 def readTextsFromGV(file):
@@ -121,7 +121,7 @@ def readTextsFromGV(file):
             ttime = time.mktime(time.strptime(row[1], '%Y-%m-%d %H:%M:%S.%f'))
         except ValueError:
             ttime = time.mktime(time.strptime(row[1], '%Y-%m-%d %H:%M:%S'))
-        txt = Text(row[4],long(ttime*1000),row[2]==0,row[3])
+        txt = Text(row[4],int(ttime*1000),row[2]==0,row[3])
         texts.append(txt)
     return texts
 
@@ -135,10 +135,10 @@ def readTextsFromIOS5(file):
         'SELECT is_madrid, madrid_handle, address, date, text, madrid_date_read, flags FROM message;')
     for row in query:
         if row[0]:
-            txt = Text( row[1], long((row[3] + 978307200)*1000), (row[5]==0), row[4])
+            txt = Text( row[1], int((row[3] + 978307200)*1000), (row[5]==0), row[4])
         else:
             from_me = row[6] & 0x01
-            txt = Text( row[2], long(row[3]*1000), (from_me==1), row[4])
+            txt = Text( row[2], int(row[3]*1000), (from_me==1), row[4])
 
         lookup_num = str(txt.num)[-10:]
         if not lookup_num in contactLookup:
@@ -163,7 +163,7 @@ def readTextsFromCSV(file):
     inreader = csv.reader( file )
 
     #gather needed column indexes from the csv file
-    firstrow = inreader.next() #skip the first line (column names)
+    firstrow = next(inreader) #skip the first line (column names)
     phNumberIndex = firstrow.index("PhoneNumber") if "PhoneNumber" in firstrow else -1
     dateIndex     = firstrow.index("TimeRecordedUTC") if "TimeRecordedUTC" in firstrow else -1
     typeIndex     = firstrow.index("Incoming") if "Incoming" in firstrow else -1
@@ -172,7 +172,7 @@ def readTextsFromCSV(file):
 
     #check to be sure they all exist
     if (-1) in [phNumberIndex, dateIndex, typeIndex, bodyIndex, cidIndex]:
-        print "CSV file missing needed columns. has: "+ str(firstrow)
+        print("CSV file missing needed columns. has: "+ str(firstrow))
         quit()
     
     texts = []
@@ -180,7 +180,7 @@ def readTextsFromCSV(file):
     for row in inreader:
         txt = Text(
                 row[phNumberIndex], #number
-                long(float(dateutil.parser.parse(row[dateIndex]).strftime('%s.%f'))*1000), #date
+                int(float(dateutil.parser.parse(row[dateIndex]).strftime('%s.%f'))*1000), #date
                 row[typeIndex]=='0', #type
                 row[bodyIndex] ) #body
         texts.append(txt)
@@ -232,13 +232,13 @@ def exportAndroidSQL(texts, outfile):
         thread_id = c.fetchone()[0]
         
         if sms_debug:
-            print "thread_id = "+ str(thread_id)
+            print("thread_id = "+ str(thread_id))
             c.execute( "SELECT * FROM threads WHERE _id=?", [contact_id] )
-            print "updated thread: " + str(c.fetchone())
-            print "adding entry to message db: " + str([txt.num,txt.date,txt.body,thread_id,txt.incoming+1])
+            print("updated thread: " + str(c.fetchone()))
+            print("adding entry to message db: " + str([txt.num,txt.date,txt.body,thread_id,txt.incoming+1]))
         
         #add message to sms table
-        c.execute( "INSERT INTO sms (address,'date',body,thread_id,read,type,seen) VALUES (?,?,?,?,1,?,1)", [txt.num,txt.date,txt.body,thread_id,txt.type])
+        c.execute( "INSERT INTO sms (address,'date',body,thread_id,read,type,seen) VALUES (?,?,?,?,1,?,1)", [txt.num,txt.date,txt.body,thread_id,txt.incoming+1])
     
         #print status (with fancy speed calculation)
         recalculate_every = 100
@@ -249,16 +249,16 @@ def exportAndroidSQL(texts, outfile):
         sys.stdout.flush()
         i += 1
 
-    print "\nfinished in {0} seconds (average {1}/second)".format((time.time() - starttime), int(i/(time.time() - starttime)))
+    print("\nfinished in {0} seconds (average {1}/second)".format((time.time() - starttime), int(i/(time.time() - starttime))))
 
     if sms_debug:
-        print "\n\nthreads: "
+        print("\n\nthreads: ")
         for row in c.execute('SELECT * FROM threads'):
-            print row
+            print(row)
 
     if not test_run and not sms_debug:
         conn.commit()
-        print "changes saved to "+outfile
+        print("changes saved to "+outfile)
 
     c.close()
     conn.close()
@@ -287,10 +287,11 @@ def exportXML(texts, outfile):
             break
         i += 1
     if (test_run or sms_debug):
-        print "xml output: (cut short to 50 items and not written)"
-        print doc.toprettyxml(indent="  ", encoding="UTF-8")
+        print("xml output: (cut short to 50 items and not written)")
+        print(doc.toprettyxml(indent="  ", encoding="UTF-8").decode("UTF-8"))
     else:
-        open(outfile, 'w').write(doc.toprettyxml(indent="  ", encoding="UTF-8"))
+        with open(outfile, 'wb') as f:
+            f.write(doc.toprettyxml(indent="  ", encoding="UTF-8"))
     
 
 if __name__ == '__main__':
