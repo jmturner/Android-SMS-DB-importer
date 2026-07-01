@@ -41,12 +41,17 @@ def sms_main():
                 print("Importing texts from Google Voice database")
                 new_texts = readTextsFromGV( file.name )
             elif "sms" in tableNames:
-                print("is Android")
+                print("Importing texts from Android database")
+                new_texts = readTextsFromAndroid( file.name )
             else:
                 print("unrecognized sqlite format")
+                new_texts = []
         elif extension == ".xml":
             print("Importing texts from backup XML file")
             new_texts = readTextsFromXML( file )
+        else:
+            print("unrecognized input file: "+file.name)
+            new_texts = []
         texts += new_texts
         print("finished in {0} seconds, {1} messages read".format( (time.time()-starttime), len(new_texts) ))
     
@@ -106,6 +111,23 @@ def readTextsFromIOS6(file):
             print(txt)
     return texts
     
+def readTextsFromAndroid(file):
+    conn = sqlite3.connect(file)
+    c = conn.cursor()
+    i=0
+    texts = []
+    query = c.execute(
+        'SELECT address, "date", body, type FROM sms ORDER BY "date" ASC;')
+    for row in query:
+        if sms_debug and i > 80:
+            return texts
+        i+=1
+        txt = Text(row[0],int(row[1]),(row[3]==2),row[2])
+        texts.append(txt)
+        if sms_debug:
+            print(txt)
+    return texts
+
 def readTextsFromGV(file):
     conn = sqlite3.connect(file)
     c = conn.cursor()
